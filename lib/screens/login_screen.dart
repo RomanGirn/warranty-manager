@@ -4,6 +4,7 @@ import '../core/bloc/auth/auth_bloc.dart';
 import '../core/bloc/notification/notification_bloc.dart';
 import '../core/bloc/profile/profile_bloc.dart';
 import '../core/bloc/warranty/warranty_bloc.dart';
+import '../core/config/app_config.dart';
 import '../core/l10n/app_localizations.dart';
 import '../core/services/local_storage_service.dart';
 import '../core/theme/app_theme.dart';
@@ -79,14 +80,23 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               const BrandLogo(size: 56),
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
                   Text(l10n.get('app.title'),
                       style: const TextStyle(
                           fontSize: 17, fontWeight: FontWeight.w700)),
-                  const SizedBox(width: 8),
                   const InfoChip(label: 'SafeBox'),
+                  if (AppConfig.instance.showEnvBanner)
+                    InfoChip(
+                      label: AppConfig.instance.envLabel,
+                      icon: Icons.bug_report_outlined,
+                      color: AppColors.warning,
+                      background: AppColors.warning.withValues(alpha: 0.16),
+                    ),
                 ],
               ),
             ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:warranty_manager/core/bloc/warranty/warranty_bloc.dart';
+import 'package:warranty_manager/core/config/app_config.dart';
 import 'package:warranty_manager/core/data/mock_data.dart';
 import 'package:warranty_manager/core/l10n/app_localizations.dart';
 import 'package:warranty_manager/core/models/warranty_item.dart';
@@ -78,5 +79,26 @@ void main() {
 
     expect(find.text('Profile'), findsOneWidget);
     expect(find.text('Профіль'), findsNothing);
+  });
+
+  test('AppConfig distinguishes dev and prod environments cleanly', () {
+    final dev = AppConfig.fromEnvironment(fallbackEnv: AppEnvironment.dev);
+    final prod = AppConfig.fromEnvironment(fallbackEnv: AppEnvironment.prod);
+
+    expect(dev.isDev, true);
+    expect(dev.isProd, false);
+    expect(dev.envLabel, 'DEV');
+    expect(dev.appName, 'Менеджер гарантій [DEV]');
+    expect(dev.enableLogging, true);
+    expect(dev.showEnvBanner, true);
+    expect(dev.sentryTracesSampleRate, 1.0);
+
+    expect(prod.isProd, true);
+    expect(prod.isDev, false);
+    expect(prod.envLabel, 'PROD');
+    expect(prod.appName, 'Менеджер гарантій');
+    expect(prod.enableLogging, false);
+    expect(prod.showEnvBanner, false);
+    expect(prod.sentryTracesSampleRate, 0.2);
   });
 }

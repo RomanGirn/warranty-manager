@@ -1,0 +1,105 @@
+name: Flutter Web CI/CD (Firebase Hosting)
+
+on:
+  push:
+    branches: [ main, master, lab-7 ]
+  pull_request:
+    branches: [ main, master, lab-7 ]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Цільове середовище збірки (prod або dev)'
+        required: true
+        default: 'prod'
+        type: choice
+        options:
+          - prod
+          - dev
+
+jobs:
+  ci_build:
+    name: CI — Analyze, Test & Build Web
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 2. Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: 3. Install dependencies
+        run: flutter pub get
+
+      - name: 4. Static code analysis
+        run: flutter analyze
+
+      - name: 5. Run automated tests
+        run: flutter test
+
+      - name: 6. Resolve target environment configuration
+        id: env_config
+        run: |
+          ENV_NAME="${{ github.event.inputs.environment || 'prod' }}"
+          echo "env_name=$ENV_NAME" >> "$GITHUB_OUTPUT"
+          if [ "$ENV_NAME" = "dev" ]; then
+            echo "entry_point=lib/main_dev.dart" >> "$GITHUB_OUTPUT"
+            echo "env_file=.env.dev" >> "$GITHUB_OUTPUT"
+            echo "channel_id=dev-preview" >> "$GITHUB_OUTPUT"
+          else
+            echo "entry_point=lib/main_prod.dart" >> "$GITHUB_OUTPUT"
+            echo "env_file=.env.prod" >> "$GITHUB_OUTPUT"
+            echo "channel_id=live" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 7. Build Flutter Web (${{ steps.env_config.outputs.env_name }})
+        env:
+          SECRET_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SECRET_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          EXTRA_DEFINES=""
+          if [ -n "$SECRET_SUPABASE_URL" ]; then
+            EXTRA_DEFINES="$EXTRA_DEFINES --dart-define=SUPABASE_URL=$SECRET_SUPABASE_URL"
+          fi
+          if [ -n "$SECRET_SUPABASE_ANON_KEY" ]; then
+            EXTRA_DEFINES="$EXTRA_DEFINES --dart-define=SUPABASE_ANON_KEY=$SECRET_SUPABASE_ANON_KEY"
+          fi
+
+          flutter build web --release \
+            -t ${{ steps.env_config.outputs.entry_point }} \
+            --dart-define-from-file=${{ steps.env_config.outputs.env_file }} \
+            $EXTRA_DEFINES
+
+      - name: 8. Upload build/web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: warranty-manager-web-${{ steps.env_config.outputs.env_name }}
+          path: build/web
+          retention-days: 7
+
+  cd_deploy_hosting:
+    name: CD — Deploy to Firebase Hosting
+    needs: ci_build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout repository (firebase.json & .firebaserc)
+        uses: actions/checkout@v4
+
+      - name: 2. Download web build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: warranty-manager-web-${{ github.event.inputs.environment || 'prod' }}
+          path: build/web
+
+      - name: 3. Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: warranty-manager-kpp-d265d
+          channelId: ${{ (github.event.inputs.environment || 'prod') == 'dev' && 'dev-preview' || 'live' }}
