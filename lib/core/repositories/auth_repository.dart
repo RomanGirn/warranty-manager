@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import '../l10n/app_localizations.dart';
 
 class AuthRepository {
   AuthRepository._();
@@ -37,7 +38,7 @@ class AuthRepository {
       throw _mapAuthError(e.code);
     } catch (e, stack) {
       await _recordNonFatalError(e, stack, 'Невідома помилка реєстрації');
-      throw 'Не вдалося зареєструватися. Спробуйте пізніше.';
+      throw AppLocalizations.tr('repo.auth.signup_fail');
     }
   }
 
@@ -58,7 +59,7 @@ class AuthRepository {
       throw _mapAuthError(e.code);
     } catch (e, stack) {
       await _recordNonFatalError(e, stack, 'Невідома помилка входу');
-      throw 'Не вдалося увійти. Перевірте з\'єднання з мережею.';
+      throw AppLocalizations.tr('repo.auth.signin_fail');
     }
   }
 
@@ -81,14 +82,14 @@ class AuthRepository {
       throw _mapAuthError(e.code);
     } catch (e, stack) {
       await _recordNonFatalError(e, stack, 'Невідома помилка Google Sign-In');
-      throw 'Не вдалося виконати вхід через Google.';
+      throw AppLocalizations.tr('repo.auth.google_fail');
     }
   }
 
   /// Зв'язування поточного облікового запису з Google-провайдером (Завдання 3b)
   Future<UserCredential> linkGoogleAccount() async {
     final user = _auth.currentUser;
-    if (user == null) throw 'Користувач не авторизований.';
+    if (user == null) throw AppLocalizations.tr('repo.auth.unauthorized');
 
     try {
       final googleProvider = GoogleAuthProvider();
@@ -117,7 +118,7 @@ class AuthRepository {
   /// Оновлення даних профілю (Ім'я та URL фотографії)
   Future<void> updateProfile({String? displayName, String? photoUrl}) async {
     final user = _auth.currentUser;
-    if (user == null) throw 'Сеанс завершено. Увійдіть повторно.';
+    if (user == null) throw AppLocalizations.tr('repo.auth.session_expired');
 
     try {
       if (displayName != null) {
@@ -140,7 +141,7 @@ class AuthRepository {
     String? currentPassword,
   }) async {
     final user = _auth.currentUser;
-    if (user == null) throw 'Сеанс завершено. Увійдіть повторно.';
+    if (user == null) throw AppLocalizations.tr('repo.auth.session_expired');
 
     try {
       if (currentPassword != null &&
@@ -168,7 +169,7 @@ class AuthRepository {
   /// Видалення акаунту
   Future<void> deleteAccount() async {
     final user = _auth.currentUser;
-    if (user == null) throw 'Користувач не авторизований.';
+    if (user == null) throw AppLocalizations.tr('repo.auth.unauthorized');
     try {
       await user.delete();
       await _analytics.logEvent(name: 'account_deleted');
@@ -176,8 +177,8 @@ class AuthRepository {
       await _recordNonFatalError(e, stack, 'Помилка видалення акаунту');
       throw _mapAuthError(e.code);
     }
-}
-    
+  }
+
   Future<void> _recordNonFatalError(
     Object error,
     StackTrace stackTrace,
@@ -193,28 +194,29 @@ class AuthRepository {
   String _mapAuthError(String code) {
     switch (code) {
       case 'invalid-email':
-        return 'Невірний формат електронної пошти.';
+        return AppLocalizations.tr('repo.auth.err.invalid_email');
       case 'user-disabled':
-        return 'Цей обліковий запис заблоковано.';
+        return AppLocalizations.tr('repo.auth.err.user_disabled');
       case 'user-not-found':
       case 'wrong-password':
       case 'invalid-credential':
-        return 'Не вдалося увійти. Перевірте email і пароль.';
+        return AppLocalizations.tr('repo.auth.err.invalid_credential');
       case 'email-already-in-use':
-        return 'Обліковий запис із цією поштою вже існує.';
+        return AppLocalizations.tr('repo.auth.err.email_in_use');
       case 'weak-password':
-        return 'Пароль занадто слабкий (мінімум 6 символів).';
+        return AppLocalizations.tr('repo.auth.err.weak_password');
       case 'requires-recent-login':
-        return 'З міркувань безпеки потрібно ввести поточний пароль або перезайти в акаунт.';
+        return AppLocalizations.tr('repo.auth.err.requires_recent_login');
       case 'credential-already-in-use':
       case 'provider-already-linked':
-        return 'Цей спосіб входу вже прив\'язаний до акаунту.';
+        return AppLocalizations.tr('repo.auth.err.already_linked');
       case 'too-many-requests':
-        return 'Забагато спроб. Зачекайте кілька хвилин і спробуйте знову.';
+        return AppLocalizations.tr('repo.auth.err.too_many_requests');
       case 'network-request-failed':
-        return 'Відсутнє підключення до Інтернету.';
+        return AppLocalizations.tr('repo.auth.err.network');
       default:
-        return 'Помилка авторизації ($code). Спробуйте ще раз.';
+        return AppLocalizations.tr('repo.auth.err.default',
+            params: {'code': code});
     }
   }
 }

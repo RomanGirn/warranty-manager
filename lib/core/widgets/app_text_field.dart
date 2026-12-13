@@ -52,6 +52,10 @@ class _AppTextFieldState extends State<AppTextField> {
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textSecondary = AppColors.textSecondaryOf(context);
+    final fieldFill = AppColors.fieldOf(context);
+
     Widget? prefix;
     if (widget.prefixIcon != null || widget.prefixText != null) {
       prefix = Padding(
@@ -62,8 +66,7 @@ class _AppTextFieldState extends State<AppTextField> {
           children: [
             if (widget.prefixIcon != null)
               Icon(widget.prefixIcon,
-                  size: widget.compact ? 16 : 20,
-                  color: AppColors.textSecondary),
+                  size: widget.compact ? 16 : 20, color: textSecondary),
             if (widget.prefixIcon != null && widget.prefixText != null)
               const SizedBox(width: 8),
             if (widget.prefixText != null)
@@ -71,7 +74,7 @@ class _AppTextFieldState extends State<AppTextField> {
                   style: TextStyle(
                       fontSize: widget.compact ? 12 : 14,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary)),
+                      color: textPrimary)),
           ],
         ),
       );
@@ -88,7 +91,7 @@ class _AppTextFieldState extends State<AppTextField> {
         icon: Icon(
           _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
           size: 20,
-          color: AppColors.textSecondary,
+          color: textSecondary,
         ),
         onPressed: () => setState(() => _obscure = !_obscure),
       );
@@ -107,7 +110,7 @@ class _AppTextFieldState extends State<AppTextField> {
                       style: TextStyle(
                           fontSize: widget.compact ? 10 : 13,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary)),
+                          color: textPrimary)),
                 ),
                 if (widget.labelTrailing != null) widget.labelTrailing!,
               ],
@@ -122,11 +125,12 @@ class _AppTextFieldState extends State<AppTextField> {
             onChanged: widget.onChanged,
             validator: widget.validator,
             autovalidateMode: AutovalidateMode.onUserInteraction,
-            style: TextStyle(fontSize: widget.compact ? 12 : 14),
+            style: TextStyle(
+                fontSize: widget.compact ? 12 : 14, color: textPrimary),
             decoration: InputDecoration(
               hintText: widget.hint,
               hintStyle: TextStyle(
-                  color: const Color(0xFF9CA3AF),
+                  color: textSecondary.withValues(alpha: 0.75),
                   fontSize: widget.compact ? 12 : 14),
               prefixIcon: prefix,
               prefixIconConstraints:
@@ -136,16 +140,20 @@ class _AppTextFieldState extends State<AppTextField> {
                   ? const BoxConstraints(minWidth: 32, minHeight: 32)
                   : null,
               filled: true,
-              fillColor: AppColors.field,
+              fillColor: fieldFill,
               contentPadding: EdgeInsets.symmetric(
                   horizontal: widget.compact ? 10 : 14,
                   vertical: widget.compact ? 8 : 16),
               border: _border(Colors.transparent),
-              enabledBorder: _border(Colors.transparent),
-              focusedBorder: _border(AppColors.primary, 1.5),
+              enabledBorder: _border(
+                  AppColors.isDark(context)
+                      ? AppColors.borderDark
+                      : Colors.transparent),
+              focusedBorder: _border(AppColors.accentOf(context), 1.5),
               errorBorder: _border(Colors.redAccent, 1.2),
               focusedErrorBorder: _border(Colors.redAccent, 1.5),
-              errorStyle: const TextStyle(fontSize: 11, color: Colors.redAccent),
+              errorStyle:
+                  const TextStyle(fontSize: 11, color: Colors.redAccent),
             ),
           ),
         ],

@@ -1,5 +1,10 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import '../core/data/mock_data.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../core/bloc/auth/auth_bloc.dart';
+import '../core/bloc/media/media_upload_bloc.dart';
+import '../core/bloc/profile/profile_bloc.dart';
+import '../core/l10n/app_localizations.dart';
 import '../core/repositories/auth_repository.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/widgets.dart';
@@ -23,17 +28,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _currentPassword = TextEditingController();
   final _newPassword = TextEditingController();
 
-  String? _photoUrl;
-  bool _isSavingProfile = false;
-  bool _isUpdatingPassword = false;
-
-  String _language = 'Українська UA';
-  int _theme = 0;
-  bool _push = true;
-  bool _emailReminders = true;
-  bool _monthlyReport = false;
-
-  // Набір готових HTTPS-зображень для зміни фото профілю (Завдання 4b)
   static const List<String> _presetAvatars = [
     'https://api.dicebear.com/7.x/avataaars/png?seed=Roman',
     'https://api.dicebear.com/7.x/avataaars/png?seed=Alex',
@@ -45,43 +39,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _loadUserData();
+    final state = context.read<ProfileBloc>().state;
+    _firstName = TextEditingController(text: state.firstName);
+    _lastName = TextEditingController(text: state.lastName);
+    _email = TextEditingController(text: state.email);
+    _phone = TextEditingController(text: state.phone);
+    _regDateController = TextEditingController(text: state.registrationDate);
+    context.read<ProfileBloc>().add(const LoadProfileEvent());
   }
 
-  void _loadUserData() {
-    final user = AuthRepository.instance.currentUser;
-    final fullName = (user?.displayName ?? '').trim();
-    final parts = fullName.isNotEmpty ? fullName.split(' ') : <String>[];
-
-    final firstName = parts.isNotEmpty ? parts.first : '';
-    final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
-
-    _firstName = TextEditingController(
-      text: firstName.isNotEmpty ? firstName : MockData.firstName,
-    );
-    _lastName = TextEditingController(
-      text: lastName.isNotEmpty
-          ? lastName
-          : (firstName.isNotEmpty ? '' : MockData.lastName),
-    );
-    _email = TextEditingController(text: user?.email ?? MockData.email);
-    _phone = TextEditingController(
-      text: (user?.phoneNumber != null && user!.phoneNumber!.isNotEmpty)
-          ? user.phoneNumber!
-          : MockData.phone,
-    );
-    _photoUrl = user?.photoURL;
-
-    final created = user?.metadata.creationTime;
-    final formattedDate = created != null
-        ? '${created.day.toString().padLeft(2, '0')}.${created.month.toString().padLeft(2, '0')}.${created.year}'
-        : MockData.registrationDate;
-    _regDateController = TextEditingController(text: formattedDate);
+  void _syncControllers(ProfileState state) {
+    if (_firstName.text != state.firstName) _firstName.text = state.firstName;
+    if (_lastName.text != state.lastName) _lastName.text = state.lastName;
+    if (_email.text != state.email) _email.text = state.email;
+    if (_phone.text != state.phone) _phone.text = state.phone;
+    if (_regDateController.text != state.registrationDate) {
+      _regDateController.text = state.registrationDate;
+    }
   }
 
-  String get _fullNameDisplay {
+  String _fullNameDisplay(BuildContext context) {
     final full = '${_firstName.text.trim()} ${_lastName.text.trim()}'.trim();
-    return full.isNotEmpty ? full : 'Користувач';
+    return full.isNotEmpty ? full : context.tr('common.user_default');
   }
 
   String get _initialsDisplay {
@@ -92,7 +71,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } else if (f.isNotEmpty) {
       return f[0].toUpperCase();
     }
-    return MockData.initials;
+    return 'ОК';
   }
 
   @override
@@ -111,28 +90,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
-  /// Модальне вікно вибору фото профілю з готових HTTPS-посилань або власного URL
-  Future<void> _showAvatarPickerDialog() async {
-    String selectedUrl = _photoUrl ?? _presetAvatars.first;
-    final customUrlController = TextEditingController(text: _photoUrl ?? '');
+  Future<void> _showAvatarPickerDialog(String? currentPhotoUrl) async {
+    String selectedUrl = currentPhotoUrl ?? _presetAvatars.first;
+    final customUrlController =
+        TextEditingController(text: currentPhotoUrl ?? '');
 
     final chosenUrl = await showDialog<String>(
       context: context,
       builder: (ctx) {
+        final l10n = ctx.l10n;
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return AlertDialog(
-              title: const Text('Змінити фото профілю'),
+              title: Text(l10n.get('profile.avatar.title')),
               content: SizedBox(
                 width: 420,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                     Center(
                       child: CircleAvatar(
                         radius: 44,
-                        backgroundColor: AppColors.infoBg,
+                        backgroundColor: AppColors.infoBgOf(ctx),
                         backgroundImage: selectedUrl.startsWith('https://')
                             ? NetworkImage(selectedUrl)
                             : null,
@@ -144,8 +125,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    const Text('Оберіть із готових зображень:',
-                        style: TextStyle(
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final file = await FilePicker.pickFile(
+                            type: FileType.image,
+                          );
+                          if (file != null) {
+                            final bytes = await file.readAsBytes();
+                            final uid =
+                                AuthRepository.instance.currentUser?.uid ??
+                                    'guest';
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              context.read<MediaUploadBloc>().add(
+                                    UploadAvatarFileEvent(
+                                      userId: uid,
+                                      bytes: bytes,
+                                      fileName: file.name,
+                                    ),
+                                  );
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                        label: const Text(
+                            'Завантажити власне фото (Supabase Storage)'),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(l10n.get('profile.avatar.presets'),
+                        style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 10),
                     Wrap(
@@ -183,10 +194,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 16),
                     TextField(
                       controller: customUrlController,
-                      decoration: const InputDecoration(
-                        labelText: 'Або введіть власне HTTPS-посилання',
+                      decoration: InputDecoration(
+                        labelText: l10n.get('profile.avatar.custom_label'),
                         hintText: 'https://example.com/avatar.png',
-                        border: OutlineInputBorder(),
+                        border: const OutlineInputBorder(),
                       ),
                       onChanged: (val) {
                         if (val.trim().startsWith('https://')) {
@@ -196,11 +207,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ],
                 ),
+                ),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Скасувати'),
+                  child: Text(l10n.get('common.cancel')),
                 ),
                 ElevatedButton(
                   onPressed: () {
@@ -208,14 +220,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     if (!url.startsWith('https://')) {
                       showAppToast(
                         context,
-                        'Посилання має починатися з https://',
+                        l10n.get('profile.avatar.https_err'),
                         type: ToastType.error,
                       );
                       return;
                     }
                     Navigator.pop(ctx, url);
                   },
-                  child: const Text('Застосувати'),
+                  child: Text(l10n.get('common.apply')),
                 ),
               ],
             );
@@ -224,128 +236,174 @@ class _ProfileScreenState extends State<ProfileScreen> {
       },
     );
 
-    if (chosenUrl != null && chosenUrl.isNotEmpty) {
-      setState(() => _isSavingProfile = true);
-      try {
-        await AuthRepository.instance.updateProfile(photoUrl: chosenUrl);
-        if (!mounted) return;
-        setState(() => _photoUrl = chosenUrl);
-        showAppToast(context, 'Фото профілю оновлено');
-      } catch (e) {
-        if (!mounted) return;
-        showAppToast(context, e.toString(), type: ToastType.error);
-      } finally {
-        if (mounted) setState(() => _isSavingProfile = false);
-      }
+    if (chosenUrl != null && chosenUrl.isNotEmpty && mounted) {
+      context.read<ProfileBloc>().add(UpdateAvatarEvent(chosenUrl));
     }
   }
 
-  /// Збереження змін імені та профілю в Firebase Auth
-  Future<void> _handleSaveProfile() async {
-    if (_isSavingProfile) return;
+  void _handleSaveProfile() {
     if (!_profileFormKey.currentState!.validate()) return;
-
-    setState(() => _isSavingProfile = true);
-    try {
-      final fullName =
-          '${_firstName.text.trim()} ${_lastName.text.trim()}'.trim();
-      await AuthRepository.instance.updateProfile(
-        displayName: fullName,
-        photoUrl: _photoUrl,
-      );
-      if (!mounted) return;
-      setState(() {});
-      showAppToast(context, 'Зміни профілю збережено у Firebase');
-    } catch (errorMessage) {
-      if (!mounted) return;
-      showAppToast(context, errorMessage.toString(), type: ToastType.error);
-    } finally {
-      if (mounted) setState(() => _isSavingProfile = false);
-    }
+    context.read<ProfileBloc>().add(
+          UpdateProfileInfoEvent(
+            firstName: _firstName.text,
+            lastName: _lastName.text,
+            phone: _phone.text,
+          ),
+        );
   }
 
-  /// Оновлення пароля користувача через Firebase Auth
-  Future<void> _handleUpdatePassword() async {
-    if (_isUpdatingPassword) return;
+  void _handleUpdatePassword() {
     if (!_passwordFormKey.currentState!.validate()) return;
-
-    setState(() => _isUpdatingPassword = true);
-    try {
-      await AuthRepository.instance.updatePassword(
-        newPassword: _newPassword.text,
-        currentPassword: _currentPassword.text,
-      );
-      if (!mounted) return;
-      _currentPassword.clear();
-      _newPassword.clear();
-      setState(() {});
-      showAppToast(
-        context,
-        'Пароль оновлено',
-        subtitle: 'Використовуйте новий пароль під час наступного входу',
-      );
-    } catch (errorMessage) {
-      if (!mounted) return;
-      showAppToast(context, errorMessage.toString(), type: ToastType.error);
-    } finally {
-      if (mounted) setState(() => _isUpdatingPassword = false);
-    }
+    context.read<ProfileBloc>().add(
+          ChangePasswordEvent(
+            currentPassword: _currentPassword.text,
+            newPassword: _newPassword.text,
+          ),
+        );
   }
 
-  /// Вихід із сеансу
-  Future<void> _handleSignOut() async {
-    await AuthRepository.instance.signOut();
-    if (!mounted) return;
+  void _handleSignOut() {
+    context.read<AuthBloc>().add(const AuthLogoutSubmitted());
     Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
   }
 
-  /// Видалення акаунту з Firebase
   void _confirmDelete() {
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Видалити акаунт?'),
-        content: const Text(
-            'Усі збережені чеки та обліковий запис буде видалено без можливості відновлення.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Скасувати')),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                await AuthRepository.instance.deleteAccount();
-                if (!mounted) return;
+      builder: (ctx) {
+        final l10n = ctx.l10n;
+        return AlertDialog(
+          title: Text(l10n.get('profile.delete_dialog.title')),
+          content: Text(l10n.get('profile.delete_dialog.body')),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(l10n.get('common.cancel'))),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                context
+                    .read<AuthBloc>()
+                    .add(const AuthDeleteAccountSubmitted());
                 Navigator.pushNamedAndRemoveUntil(
                     context, '/login', (_) => false);
-              } catch (e) {
-                if (!mounted) return;
-                showAppToast(context, e.toString(), type: ToastType.error);
-              }
-            },
-            child: const Text('Видалити',
-                style: TextStyle(color: AppColors.danger)),
-          ),
-        ],
-      ),
+              },
+              child: Text(l10n.get('common.delete'),
+                  style: const TextStyle(color: AppColors.danger)),
+            ),
+          ],
+        );
+      },
     );
   }
 
-  Widget _header() {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
+    return BlocListener<MediaUploadBloc, MediaUploadState>(
+      listener: (context, mediaState) {
+        if (mediaState is AvatarUploadSuccessState) {
+          context.read<MediaUploadBloc>().add(const ResetMediaUploadEvent());
+          context
+              .read<ProfileBloc>()
+              .add(UpdateAvatarEvent(mediaState.publicUrl));
+        } else if (mediaState is MediaUploadErrorState) {
+          showAppToast(context, mediaState.message, type: ToastType.error);
+          context.read<MediaUploadBloc>().add(const ResetMediaUploadEvent());
+        }
+      },
+      child: BlocConsumer<ProfileBloc, ProfileState>(
+      listener: (context, state) {
+        if (!state.isLoading && !state.isSaving) {
+          _syncControllers(state);
+        }
+        if (state.successMessage != null) {
+          showAppToast(context, state.successMessage!);
+          if (state.successMessage ==
+              AppLocalizations.tr('bloc.profile.password_updated')) {
+            FocusScope.of(context).unfocus();
+            setState(() {
+              _currentPassword.clear();
+              _newPassword.clear();
+              _passwordFormKey.currentState?.reset();
+            });
+          }
+        } else if (state.errorMessage != null) {
+          showAppToast(context, state.errorMessage!, type: ToastType.error);
+        }
+      },
+      builder: (context, state) {
+        const gap = 20.0;
+        return AppShell(
+          currentIndex: 2,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageTitle(
+                  title: l10n.get('profile.title'),
+                  subtitle: l10n.get('profile.subtitle')),
+              _header(state),
+              const SizedBox(height: gap),
+              _personalInfo(),
+              const SizedBox(height: gap),
+              _settings(state),
+              const SizedBox(height: gap),
+              _security(state),
+              const SizedBox(height: gap),
+              _accountActions(),
+              const SizedBox(height: gap),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: SuccessButton(
+                      text: state.isSaving
+                          ? l10n.get('profile.saving')
+                          : l10n.get('common.save_changes'),
+                      icon: Icons.save_outlined,
+                      onPressed: state.isSaving ? () {} : _handleSaveProfile,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: SecondaryButton(
+                      text: l10n.get('common.cancel'),
+                      onPressed: () {
+                        context
+                            .read<ProfileBloc>()
+                            .add(const LoadProfileEvent());
+                        showAppToast(
+                            context, l10n.get('profile.changes_cancelled'));
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+    );
+  }
+
+  Widget _header(ProfileState state) {
     return AppCard(
       child: Column(
         children: [
           GestureDetector(
-            onTap: _showAvatarPickerDialog,
-            child: _photoUrl != null && _photoUrl!.startsWith('https://')
+            onTap: () => _showAvatarPickerDialog(state.photoUrl),
+            child: state.photoUrl != null &&
+                    state.photoUrl!.startsWith('https://')
                 ? Stack(
                     alignment: Alignment.bottomRight,
                     children: [
                       CircleAvatar(
                         radius: 44,
                         backgroundColor: AppColors.infoBg,
-                        backgroundImage: NetworkImage(_photoUrl!),
+                        backgroundImage: NetworkImage(state.photoUrl!),
                       ),
                       Container(
                         padding: const EdgeInsets.all(6),
@@ -361,49 +419,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 : UserAvatar(
                     initials: _initialsDisplay, size: 88, showCamera: true),
           ),
-          const SizedBox(height: 8),
-          const SizedBox(height: 4),
-          Text(_fullNameDisplay,
-              style:
-                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          Text(_fullNameDisplay(context),
+              style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimaryOf(context))),
           const SizedBox(height: 2),
           Text(_email.text,
-              style: const TextStyle(
-                  fontSize: 13, color: AppColors.textSecondary)),
+              style: TextStyle(
+                  fontSize: 13, color: AppColors.textSecondaryOf(context))),
         ],
       ),
     );
   }
 
   Widget _personalInfo() {
+    final l10n = context.l10n;
     return Form(
       key: _profileFormKey,
       child: SectionCard(
-        title: 'Персональна інформація',
+        title: l10n.get('profile.sec.personal'),
         icon: Icons.badge_outlined,
         children: [
           FormRow(children: [
             AppTextField(
-              label: "Ім'я",
+              label: l10n.get('profile.field.first_name'),
               controller: _firstName,
               onChanged: (_) => setState(() {}),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? "Введіть ім'я" : null,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? l10n.get('profile.field.first_name_err')
+                  : null,
             ),
             AppTextField(
-              label: 'Прізвище',
+              label: l10n.get('profile.field.last_name'),
               controller: _lastName,
               onChanged: (_) => setState(() {}),
             ),
           ]),
           AppTextField(
-            label: 'Електронна пошта',
+            label: l10n.get('profile.field.email'),
             controller: _email,
             readOnly: true,
           ),
-          AppTextField(label: 'Номер телефону', controller: _phone),
           AppTextField(
-            label: 'Дата реєстрації',
+              label: l10n.get('profile.field.phone'), controller: _phone),
+          AppTextField(
+            label: l10n.get('profile.field.reg_date'),
             controller: _regDateController,
             prefixIcon: Icons.calendar_today_outlined,
             readOnly: true,
@@ -414,87 +476,102 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _settings() {
+  Widget _settings(ProfileState state) {
+    final l10n = context.l10n;
     return SectionCard(
-      title: 'Налаштування застосунку',
+      title: l10n.get('profile.sec.settings'),
       icon: Icons.tune,
       children: [
         AppDropdown(
           icon: Icons.language,
-          label: 'Мова інтерфейсу',
-          value: _language,
-          options: const [
-            'Українська UA',
-            'English EN',
-            'Polski PL',
-            'Deutsch DE'
-          ],
-          onChanged: (v) => setState(() => _language = v),
+          label: l10n.get('profile.field.language'),
+          value: AppLanguage.normalize(state.language),
+          options: AppLanguage.supported,
+          onChanged: (v) => context
+              .read<ProfileBloc>()
+              .add(UpdateAppSettingsEvent(language: v)),
         ),
         SegmentedSelector(
-          label: 'Тема оформлення',
-          options: const ['Світла', 'Темна', 'Авто'],
+          label: l10n.get('profile.field.theme'),
+          options: [
+            l10n.get('profile.theme.light'),
+            l10n.get('profile.theme.dark'),
+            l10n.get('profile.theme.auto'),
+          ],
           icons: const [
             Icons.light_mode_outlined,
             Icons.dark_mode_outlined,
             Icons.brightness_auto_outlined
           ],
-          selected: _theme,
-          onChanged: (i) => setState(() => _theme = i),
+          selected: state.themeIndex,
+          onChanged: (i) => context
+              .read<ProfileBloc>()
+              .add(UpdateAppSettingsEvent(themeIndex: i)),
         ),
-        const Text('Сповіщення та нагадування',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        Text(l10n.get('profile.sec.notifications'),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         SettingSwitchTile(
-          title: 'Push-сповіщення',
-          subtitle: 'Закінчення гарантій та важливі події',
-          value: _push,
-          onChanged: (v) => setState(() => _push = v),
+          title: l10n.get('profile.switch.push'),
+          subtitle: l10n.get('profile.switch.push_sub'),
+          value: state.pushEnabled,
+          onChanged: (v) => context
+              .read<ProfileBloc>()
+              .add(UpdateAppSettingsEvent(pushEnabled: v)),
         ),
         SettingSwitchTile(
-          title: 'Email-нагадування',
-          subtitle: 'Листи за 30 та 7 днів до фінішу',
-          value: _emailReminders,
-          onChanged: (v) => setState(() => _emailReminders = v),
+          title: l10n.get('profile.switch.email'),
+          subtitle: l10n.get('profile.switch.email_sub'),
+          value: state.emailReminders,
+          onChanged: (v) => context
+              .read<ProfileBloc>()
+              .add(UpdateAppSettingsEvent(emailReminders: v)),
         ),
         SettingSwitchTile(
-          title: 'Щомісячний звіт',
-          subtitle: 'Аналітика та сума витрат на покупки',
-          value: _monthlyReport,
-          onChanged: (v) => setState(() => _monthlyReport = v),
+          title: l10n.get('profile.switch.monthly'),
+          subtitle: l10n.get('profile.switch.monthly_sub'),
+          value: state.monthlyReport,
+          onChanged: (v) => context
+              .read<ProfileBloc>()
+              .add(UpdateAppSettingsEvent(monthlyReport: v)),
         ),
       ],
     );
   }
 
-  Widget _security() {
+  Widget _security(ProfileState state) {
+    final l10n = context.l10n;
     return Form(
       key: _passwordFormKey,
       child: SectionCard(
-        title: 'Безпека та пароль',
+        title: l10n.get('profile.sec.security'),
         icon: Icons.shield_outlined,
         children: [
           AppTextField(
-            label: 'Поточний пароль',
-            hint: 'Введіть поточний пароль для підтвердження',
+            label: l10n.get('profile.field.curr_pass'),
+            hint: l10n.get('profile.field.curr_pass_hint'),
             prefixIcon: Icons.lock_outline,
             isPassword: true,
             controller: _currentPassword,
             validator: (v) => (v == null || v.isEmpty)
-                ? 'Введіть поточний пароль для переавтентифікації'
+                ? l10n.get('profile.field.curr_pass_err')
                 : null,
           ),
           AppTextField(
-            label: 'Новий пароль',
-            hint: 'Введіть новий пароль',
+            label: l10n.get('profile.field.new_pass'),
+            hint: l10n.get('profile.field.new_pass_hint'),
             prefixIcon: Icons.lock_reset,
             isPassword: true,
             controller: _newPassword,
             onChanged: (_) => setState(() {}),
             bottomSpacing: 12,
             validator: (v) {
-              if (v == null || v.isEmpty) return 'Введіть новий пароль';
-              if (v.length < 8) return 'Мінімум 8 символів';
+              if (v == null || v.isEmpty) {
+                return l10n.get('profile.field.new_pass_err_empty');
+              }
+              if (v.length < 8) {
+                return l10n.get('profile.field.new_pass_err_short');
+              }
               return null;
             },
           ),
@@ -503,9 +580,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           PasswordRequirements(password: _newPassword.text),
           const SizedBox(height: 16),
           SecondaryButton(
-            text: _isUpdatingPassword ? 'Оновлення...' : 'Оновити пароль',
+            text: state.isUpdatingPassword
+                ? l10n.get('profile.btn.updating_pass')
+                : l10n.get('profile.btn.update_pass'),
             icon: Icons.key,
-            onPressed: _isUpdatingPassword ? () {} : _handleUpdatePassword,
+            onPressed:
+                state.isUpdatingPassword ? () {} : _handleUpdatePassword,
           ),
         ],
       ),
@@ -513,69 +593,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _accountActions() {
+    final l10n = context.l10n;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SecondaryButton(
-            text: 'Вийти з акаунта',
+            text: l10n.get('profile.btn.export'),
+            icon: Icons.ios_share_outlined,
+            onPressed: () => Navigator.pushNamed(context, '/export'),
+          ),
+          const SizedBox(height: 12),
+          SecondaryButton(
+            text: l10n.get('profile.btn.sign_out'),
             icon: Icons.logout,
             onPressed: _handleSignOut,
           ),
           const SizedBox(height: 12),
           DangerButton(
-            text: 'Видалити акаунт назавжди',
+            text: l10n.get('profile.btn.delete_account'),
             icon: Icons.delete_outline,
             onPressed: _confirmDelete,
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const gap = 20.0;
-    return AppShell(
-      currentIndex: 2,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const PageTitle(
-              title: 'Профіль',
-              subtitle: 'Керуйте особистими даними та безпекою'),
-          _header(),
-          const SizedBox(height: gap),
-          _personalInfo(),
-          const SizedBox(height: gap),
-          _settings(),
-          const SizedBox(height: gap),
-          _security(),
-          const SizedBox(height: gap),
-          _accountActions(),
-          const SizedBox(height: gap),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: SuccessButton(
-                  text: _isSavingProfile ? 'Збереження...' : 'Зберегти зміни',
-                  icon: Icons.save_outlined,
-                  onPressed: _isSavingProfile ? () {} : _handleSaveProfile,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: SecondaryButton(
-                  text: 'Скасувати',
-                  onPressed: () {
-                    setState(() => _loadUserData());
-                    showAppToast(context, 'Зміни скасовано');
-                  },
-                ),
-              ),
-            ],
           ),
         ],
       ),

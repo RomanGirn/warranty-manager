@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import 'app_card.dart';
 import 'chips.dart';
@@ -18,13 +19,16 @@ class SummaryCard extends StatelessWidget {
     required this.expired,
   });
 
-  Widget _legend(String text, Color color) => Row(
+  Widget _legend(BuildContext context, String text, Color color) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.circle, size: 8, color: color),
           const SizedBox(width: 6),
           Text(text,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimaryOf(context))),
         ],
       );
 
@@ -42,14 +46,20 @@ class SummaryCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(title,
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                        style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimaryOf(context))),
                     const SizedBox(height: 2),
-                    Text('Всього товарів: $total',
-                        style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                    Text(context.tr('summary.total', params: {'total': '$total'}),
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondaryOf(context))),
                   ],
                 ),
               ),
-              const InfoChip(label: '2 за тиждень', icon: Icons.update),
+              InfoChip(
+                  label: context.tr('summary.weekly_chip'), icon: Icons.update),
             ],
           ),
           const SizedBox(height: 16),
@@ -58,7 +68,7 @@ class SummaryCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: total == 0 ? 0 : active / total,
               minHeight: 8,
-              backgroundColor: AppColors.border,
+              backgroundColor: AppColors.borderOf(context),
               color: AppColors.success,
             ),
           ),
@@ -67,8 +77,14 @@ class SummaryCard extends StatelessWidget {
             spacing: 20,
             runSpacing: 6,
             children: [
-              _legend('Гарантійні: $active', AppColors.success),
-              _legend('Закінчені: $expired', AppColors.textSecondary),
+              _legend(
+                  context,
+                  context.tr('summary.active', params: {'count': '$active'}),
+                  AppColors.success),
+              _legend(
+                  context,
+                  context.tr('summary.expired', params: {'count': '$expired'}),
+                  AppColors.textSecondaryOf(context)),
             ],
           ),
         ],

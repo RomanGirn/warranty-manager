@@ -100,7 +100,7 @@ class PrimaryButton extends StatelessWidget {
       );
 }
 
-/// Light tinted button (Редагувати, Скасувати, Вийти з акаунта...).
+/// Tinted secondary button (Редагувати, Скасувати, Вийти з акаунта...).
 class SecondaryButton extends StatelessWidget {
   final String text;
   final VoidCallback? onPressed;
@@ -121,8 +121,8 @@ class SecondaryButton extends StatelessWidget {
         onPressed: onPressed,
         icon: icon,
         height: height,
-        background: AppColors.infoBg,
-        foreground: AppColors.accent,
+        background: AppColors.infoBgOf(context),
+        foreground: AppColors.accentOf(context),
       );
 }
 
@@ -139,8 +139,8 @@ class DangerButton extends StatelessWidget {
         text: text,
         onPressed: onPressed,
         icon: icon,
-        background: AppColors.dangerBg,
-        foreground: const Color(0xFFB91C1C),
+        background: AppColors.dangerBgOf(context),
+        foreground: AppColors.dangerTextOf(context),
       );
 }
 
@@ -157,7 +157,7 @@ class SuccessButton extends StatelessWidget {
         text: text,
         onPressed: onPressed,
         icon: icon,
-        background: const Color(0xFF4CCB6A),
+        background: const Color(0xFF10B981),
         foreground: Colors.white,
       );
 }
@@ -191,7 +191,7 @@ class SmallButton extends StatelessWidget {
   }
 }
 
-/// White outlined button for third-party sign-in (visual only).
+/// Outlined/tinted button for third-party sign-in.
 class SocialButton extends StatelessWidget {
   final String text;
   final Widget leading;
@@ -205,7 +205,7 @@ class SocialButton extends StatelessWidget {
       width: double.infinity,
       height: 48,
       child: Material(
-        color: AppColors.field,
+        color: AppColors.fieldOf(context),
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -216,8 +216,10 @@ class SocialButton extends StatelessWidget {
               leading,
               const SizedBox(width: 10),
               Text(text,
-                  style: const TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimaryOf(context))),
             ],
           ),
         ),

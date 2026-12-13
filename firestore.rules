@@ -1,0 +1,39 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Профіль користувача та його особисті сповіщення:
+    // читати та змінювати може лише сам авторизований власник (uid)
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      match /notifications/{notificationId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // Записи про товари (покупки та гарантії):
+    // кожен користувач має доступ лише до власних документів (resource.data.userId == request.auth.uid)
+    match /warranties/{warrantyId} {
+      allow create: if request.auth != null
+                    && request.resource.data.userId == request.auth.uid;
+
+      allow read, update, delete: if request.auth != null
+                                  && resource.data.userId == request.auth.uid;
+
+      // Вкладена колекція чеків та гарантійних документів конкретного товару
+      match /documents/{docId} {
+        allow read, write: if request.auth != null
+                           && get(/databases/$(database)/documents/warranties/$(warrantyId)).data.userId == request.auth.uid;
+      }
+    }
+
+    // Довідник категорій товарів:
+    // читати можуть усі авторизовані користувачі
+    match /categories/{categoryId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+  }
+}

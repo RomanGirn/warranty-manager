@@ -1,24 +1,27 @@
 import 'package:flutter/material.dart';
-import '../data/mock_data.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../bloc/notification/notification_bloc.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import 'brand.dart';
 import 'chips.dart';
 
 class _NavDef {
-  final String label;
+  final String labelKey;
   final IconData icon;
   final IconData activeIcon;
-  final String? route; // null = the button does nothing
+  final String? route;
   final bool badge;
-  const _NavDef(this.label, this.icon, this.activeIcon, this.route, {this.badge = false});
+  const _NavDef(this.labelKey, this.icon, this.activeIcon, this.route,
+      {this.badge = false});
 }
 
-/// Page frame for logged-in screens. Navigation lives in a top bar
-/// (the usual pattern on the web) instead of a bottom tab bar.
+/// Page frame for logged-in screens. Navigation lives in a top bar.
 class AppShell extends StatelessWidget {
   final int currentIndex;
   final Widget child;
   final Widget? floatingActionButton;
+  final bool useScrollView;
 
   /// Same content width on every logged-in screen.
   static const double maxContentWidth = 1400;
@@ -28,12 +31,15 @@ class AppShell extends StatelessWidget {
     required this.currentIndex,
     required this.child,
     this.floatingActionButton,
+    this.useScrollView = true,
   });
 
   static const _items = [
-    _NavDef('Головна', Icons.home_outlined, Icons.home_rounded, '/home'),
-    _NavDef('Сповіщення', Icons.notifications_none, Icons.notifications, null, badge: true),
-    _NavDef('Профіль', Icons.person_outline, Icons.person, '/profile'),
+    _NavDef('nav.home', Icons.home_outlined, Icons.home_rounded, '/home'),
+    _NavDef('nav.notifications', Icons.notifications_none, Icons.notifications,
+        '/notifications',
+        badge: true),
+    _NavDef('nav.profile', Icons.person_outline, Icons.person, '/profile'),
   ];
 
   @override
@@ -44,15 +50,24 @@ class AppShell extends StatelessWidget {
         children: [
           _TopBar(currentIndex: currentIndex, maxWidth: AppShell.maxContentWidth),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 96),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: AppShell.maxContentWidth),
-                  child: child,
-                ),
-              ),
-            ),
+            child: useScrollView
+                ? SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 96),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                            maxWidth: AppShell.maxContentWidth),
+                        child: child,
+                      ),
+                    ),
+                  )
+                : Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                          maxWidth: AppShell.maxContentWidth),
+                      child: child,
+                    ),
+                  ),
           ),
         ],
       ),
@@ -67,11 +82,17 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final unreadCount = context.select<NotificationBloc, int>(
+      (bloc) => bloc.state.unreadCount,
+    );
+
     return Material(
-      color: Colors.white,
+      color: AppColors.surfaceOf(context),
       elevation: 0,
       child: Container(
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.borderOf(context))),
+        ),
         child: SafeArea(
           bottom: false,
           child: Center(
@@ -85,25 +106,55 @@ class _TopBar extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
                       children: [
-                        const BrandLogo(size: 36),
-                        if (c.maxWidth >= 480) ...[
-                          const SizedBox(width: 12),
-                          const Text('Менеджер гарантій',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                        ],
-                        const Spacer(),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: currentIndex == 0
+                                  ? null
+                                  : () => Navigator.pushReplacementNamed(
+                                      context, '/home'),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const BrandLogo(size: 36),
+                                  if (c.maxWidth >= 520) ...[
+                                    const SizedBox(width: 12),
+                                    Flexible(
+                                      child: Text(
+                                        context.tr('app.title'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800,
+                                          color:
+                                              AppColors.textPrimaryOf(context),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                         for (var i = 0; i < AppShell._items.length; i++)
                           _NavButton(
                             def: AppShell._items[i],
                             selected: i == currentIndex,
                             compact: compact,
+                            showBadge:
+                                AppShell._items[i].badge && unreadCount > 0,
                           ),
-                        if (!compact) ...[
+                        if (c.maxWidth >= 900) ...[
                           const SizedBox(width: 12),
-                          const InfoChip(
-                            label: MockData.syncLabel,
+                          InfoChip(
+                            label: context.tr('common.sync_status'),
                             icon: Icons.cloud_done_outlined,
                             color: AppColors.info,
+                            background: AppColors.infoBgOf(context),
                           ),
                         ],
                       ],
@@ -123,41 +174,53 @@ class _NavButton extends StatelessWidget {
   final _NavDef def;
   final bool selected;
   final bool compact;
-  const _NavButton({required this.def, required this.selected, required this.compact});
+  final bool showBadge;
+  const _NavButton({
+    required this.def,
+    required this.selected,
+    required this.compact,
+    required this.showBadge,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.accent : AppColors.textSecondary;
+    final color = selected
+        ? AppColors.accentOf(context)
+        : AppColors.textSecondaryOf(context);
     final icon = Stack(
       clipBehavior: Clip.none,
       children: [
         Icon(selected ? def.activeIcon : def.icon, size: 22, color: color),
-        if (def.badge)
+        if (showBadge)
           Positioned(
             right: -1,
             top: -1,
             child: Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(color: AppColors.danger, shape: BoxShape.circle),
+              decoration: const BoxDecoration(
+                  color: AppColors.danger, shape: BoxShape.circle),
             ),
           ),
       ],
     );
 
+    final label = context.tr(def.labelKey);
+
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Tooltip(
-        message: def.label,
+        message: label,
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: (selected || def.route == null)
               ? null
               : () => Navigator.pushReplacementNamed(context, def.route!),
           child: Container(
-            padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14, vertical: 9),
+            padding: EdgeInsets.symmetric(
+                horizontal: compact ? 10 : 14, vertical: 9),
             decoration: BoxDecoration(
-              color: selected ? AppColors.field : Colors.transparent,
+              color: selected ? AppColors.fieldOf(context) : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
@@ -166,9 +229,11 @@ class _NavButton extends StatelessWidget {
                 icon,
                 if (!compact) ...[
                   const SizedBox(width: 8),
-                  Text(def.label,
+                  Text(label,
                       style: TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w600, color: color)),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: color)),
                 ],
               ],
             ),

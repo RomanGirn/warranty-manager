@@ -57,7 +57,7 @@ class LabeledCheckbox extends StatelessWidget {
             height: compact ? 18 : 24,
             child: Checkbox(
               value: value,
-              activeColor: AppColors.accent,
+              activeColor: AppColors.accentOf(context),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(5)),
               onChanged: (v) => onChanged(v ?? false),
@@ -92,7 +92,8 @@ class SettingSwitchTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-          color: AppColors.field, borderRadius: BorderRadius.circular(12)),
+          color: AppColors.fieldOf(context),
+          borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
           Expanded(
@@ -100,19 +101,22 @@ class SettingSwitchTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600)),
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimaryOf(context))),
                 const SizedBox(height: 2),
                 Text(subtitle,
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary)),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondaryOf(context))),
               ],
             ),
           ),
           Switch(
               value: value,
               onChanged: onChanged,
-              activeTrackColor: AppColors.accent),
+              activeTrackColor: AppColors.accentOf(context)),
         ],
       ),
     );
@@ -125,6 +129,7 @@ class AppDropdown extends StatelessWidget {
   final String label;
   final String value;
   final List<String> options;
+  final String Function(String)? labelBuilder;
   final ValueChanged<String> onChanged;
 
   const AppDropdown({
@@ -133,33 +138,45 @@ class AppDropdown extends StatelessWidget {
     required this.label,
     required this.value,
     required this.options,
+    this.labelBuilder,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = AppColors.textPrimaryOf(context);
+    final textSecondary = AppColors.textSecondaryOf(context);
+    final fieldFill = AppColors.fieldOf(context);
+    final surface = AppColors.surfaceOf(context);
+    final safeValue = options.contains(value) ? value : options.first;
+    final displaySignature = options
+        .map((o) => labelBuilder?.call(o) ?? o)
+        .join('|');
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label,
-              style:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: textPrimary)),
           const SizedBox(height: 8),
           DropdownMenu<String>(
-            initialSelection: value,
+            key: ValueKey('${label}_${safeValue}_$displaySignature'),
+            initialSelection: safeValue,
             expandedInsets: EdgeInsets.zero,
             leadingIcon: icon == null
                 ? null
-                : Icon(icon, size: 20, color: AppColors.textSecondary),
-            trailingIcon: const Icon(Icons.keyboard_arrow_down_rounded,
-                color: AppColors.textSecondary),
-            textStyle:
-                const TextStyle(fontSize: 14, color: AppColors.textPrimary),
+                : Icon(icon, size: 20, color: textSecondary),
+            trailingIcon: Icon(Icons.keyboard_arrow_down_rounded,
+                color: textSecondary),
+            textStyle: TextStyle(fontSize: 14, color: textPrimary),
             inputDecorationTheme: InputDecorationTheme(
               filled: true,
-              fillColor: AppColors.field,
+              fillColor: fieldFill,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               border: OutlineInputBorder(
@@ -168,17 +185,18 @@ class AppDropdown extends StatelessWidget {
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
+                borderSide: AppColors.isDark(context)
+                    ? const BorderSide(color: AppColors.borderDark)
+                    : BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide:
-                    const BorderSide(color: AppColors.primary, width: 1.5),
+                    BorderSide(color: AppColors.accentOf(context), width: 1.5),
               ),
             ),
             menuStyle: MenuStyle(
-              backgroundColor:
-                  const WidgetStatePropertyAll<Color>(Colors.white),
+              backgroundColor: WidgetStatePropertyAll<Color>(surface),
               elevation: const WidgetStatePropertyAll<double>(8),
               shape: WidgetStatePropertyAll<RoundedRectangleBorder>(
                 RoundedRectangleBorder(
@@ -191,7 +209,7 @@ class AppDropdown extends StatelessWidget {
             dropdownMenuEntries: options
                 .map((option) => DropdownMenuEntry<String>(
                       value: option,
-                      label: option,
+                      label: labelBuilder?.call(option) ?? option,
                     ))
                 .toList(),
             onSelected: (selected) {
@@ -223,19 +241,25 @@ class SegmentedSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final surface = AppColors.surfaceOf(context);
+    final accent = AppColors.accentOf(context);
+    final textSecondary = AppColors.textSecondaryOf(context);
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label,
-              style:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimaryOf(context))),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-                color: AppColors.field,
+                color: AppColors.fieldOf(context),
                 borderRadius: BorderRadius.circular(12)),
             child: Row(
               children: List.generate(options.length, (i) {
@@ -245,14 +269,15 @@ class SegmentedSelector extends StatelessWidget {
                     borderRadius: BorderRadius.circular(9),
                     onTap: () => onChanged(i),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 10),
                       decoration: BoxDecoration(
-                        color: active ? Colors.white : Colors.transparent,
+                        color: active ? surface : Colors.transparent,
                         borderRadius: BorderRadius.circular(9),
                         boxShadow: active
                             ? const [
                                 BoxShadow(
-                                    color: Color(0x14000000), blurRadius: 6)
+                                    color: Color(0x1F000000), blurRadius: 6)
                               ]
                             : null,
                       ),
@@ -261,17 +286,17 @@ class SegmentedSelector extends StatelessWidget {
                         children: [
                           Icon(icons[i],
                               size: 16,
-                              color: active
-                                  ? AppColors.accent
-                                  : AppColors.textSecondary),
-                          const SizedBox(width: 6),
-                          Text(options[i],
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: active
-                                      ? AppColors.accent
-                                      : AppColors.textSecondary)),
+                              color: active ? accent : textSecondary),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(options[i],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: active ? accent : textSecondary)),
+                          ),
                         ],
                       ),
                     ),
@@ -300,15 +325,15 @@ class PageTitle extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary)),
+                  color: AppColors.textPrimaryOf(context))),
           if (subtitle != null) ...[
             const SizedBox(height: 4),
             Text(subtitle!,
-                style: const TextStyle(
-                    fontSize: 14, color: AppColors.textSecondary)),
+                style: TextStyle(
+                    fontSize: 14, color: AppColors.textSecondaryOf(context))),
           ],
         ],
       ),

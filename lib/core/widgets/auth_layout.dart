@@ -24,13 +24,16 @@ class AuthLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFFEEF0FF), AppColors.background],
+            colors: isDark
+                ? const [Color(0xFF172038), AppColors.backgroundDark]
+                : const [Color(0xFFEEF0FF), AppColors.background],
           ),
         ),
         child: SafeArea(
@@ -74,10 +77,15 @@ class AuthFooterLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      runSpacing: 4,
       children: [
-        Text(question, style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+        Text(question,
+            style: TextStyle(
+                fontSize: 14, color: AppColors.textSecondaryOf(context))),
         TextButton(
           style: compact
               ? TextButton.styleFrom(
@@ -88,10 +96,10 @@ class AuthFooterLink extends StatelessWidget {
               : null,
           onPressed: onPressed,
           child: Text(action,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.accent)),
+                  color: AppColors.accentOf(context))),
         ),
       ],
     );
