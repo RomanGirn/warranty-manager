@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../config/supabase_config.dart';
 import '../../l10n/app_localizations.dart';
@@ -92,6 +93,20 @@ abstract class WarrantyEvent {
 
 class LoadWarrantiesEvent extends WarrantyEvent {
   const LoadWarrantiesEvent();
+}
+
+class StopWatchingWarrantiesEvent extends WarrantyEvent {
+  const StopWatchingWarrantiesEvent();
+}
+
+class _WarrantiesStreamUpdatedEvent extends WarrantyEvent {
+  final List<WarrantyItem> items;
+  const _WarrantiesStreamUpdatedEvent(this.items);
+}
+
+class _WarrantiesStreamErrorEvent extends WarrantyEvent {
+  final String message;
+  const _WarrantiesStreamErrorEvent(this.message);
 }
 
 class SeedDemoWarrantiesEvent extends WarrantyEvent {
@@ -226,6 +241,7 @@ class WarrantyState {
 class WarrantyBloc extends Bloc<WarrantyEvent, WarrantyState> {
   final WarrantyRepository _repository;
   final StorageRepository? _storageRepository;
+  StreamSubscription<List<WarrantyItem>>? _warrantiesSubscription;
 
   WarrantyBloc({
     WarrantyRepository? repository,
@@ -234,6 +250,9 @@ class WarrantyBloc extends Bloc<WarrantyEvent, WarrantyState> {
         _storageRepository = storageRepository,
         super(const WarrantyState(isLoading: true)) {
     on<LoadWarrantiesEvent>(_onLoadWarranties);
+    on<StopWatchingWarrantiesEvent>(_onStopWatchingWarranties);
+    on<_WarrantiesStreamUpdatedEvent>(_onWarrantiesStreamUpdated);
+    on<_WarrantiesStreamErrorEvent>(_onWarrantiesStreamError);
     on<SeedDemoWarrantiesEvent>(_onSeedDemoWarranties);
     on<SearchWarrantiesEvent>(_onSearchWarranties);
     on<SelectStatusFilterEvent>(_onSelectStatusFilter);
@@ -327,21 +346,66 @@ class WarrantyBloc extends Bloc<WarrantyEvent, WarrantyState> {
     LoadWarrantiesEvent event,
     Emitter<WarrantyState> emit,
   ) async {
+    await _warrantiesSubscription?.cancel();
+    _warrantiesSubscription = null;
     emit(state.copyWith(isLoading: true, clearMessages: true));
+
     try {
-      final items = await _repository.getWarranties();
-      emit(state.copyWith(
-        allItems: items,
-        filteredItems: applyFilterAndSort(items, state.filter),
-        isLoading: false,
-        clearMessages: true,
-      ));
+      _warrantiesSubscription = _repository.watchWarranties().listen(
+        (items) {
+          if (!isClosed) {
+            add(_WarrantiesStreamUpdatedEvent(items));
+          }
+        },
+        onError: (Object error) {
+          if (!isClosed) {
+            add(_WarrantiesStreamErrorEvent(error.toString()));
+          }
+        },
+      );
     } catch (e) {
       emit(state.copyWith(
         isLoading: false,
         errorMessage: e.toString(),
       ));
     }
+  }
+
+  Future<void> _onStopWatchingWarranties(
+    StopWatchingWarrantiesEvent event,
+    Emitter<WarrantyState> emit,
+  ) async {
+    await _warrantiesSubscription?.cancel();
+    _warrantiesSubscription = null;
+    emit(const WarrantyState(isLoading: false));
+  }
+
+  void _onWarrantiesStreamUpdated(
+    _WarrantiesStreamUpdatedEvent event,
+    Emitter<WarrantyState> emit,
+  ) {
+    emit(state.copyWith(
+      allItems: event.items,
+      filteredItems: applyFilterAndSort(event.items, state.filter),
+      isLoading: false,
+      clearMessages: true,
+    ));
+  }
+
+  void _onWarrantiesStreamError(
+    _WarrantiesStreamErrorEvent event,
+    Emitter<WarrantyState> emit,
+  ) {
+    emit(state.copyWith(
+      isLoading: false,
+      errorMessage: event.message,
+    ));
+  }
+
+  @override
+  Future<void> close() async {
+    await _warrantiesSubscription?.cancel();
+    return super.close();
   }
 
   Future<void> _onSeedDemoWarranties(

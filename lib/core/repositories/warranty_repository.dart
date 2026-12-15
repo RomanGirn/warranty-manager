@@ -83,10 +83,14 @@ class FirestoreWarrantyRepository implements WarrantyRepository {
         .asyncMap((snapshot) async {
       final items = await Future.wait(
         snapshot.docs.map((doc) async {
-          final docsSnap = await _documentsCol(doc.id).get();
-          final attachedDocs =
-              docsSnap.docs.map(WarrantyDocument.fromFirestore).toList();
-          return WarrantyItem.fromFirestore(doc, documents: attachedDocs);
+          try {
+            final docsSnap = await _documentsCol(doc.id).get();
+            final attachedDocs =
+                docsSnap.docs.map(WarrantyDocument.fromFirestore).toList();
+            return WarrantyItem.fromFirestore(doc, documents: attachedDocs);
+          } catch (_) {
+            return WarrantyItem.fromFirestore(doc);
+          }
         }),
       );
       await _localCache.saveWarranties(items);

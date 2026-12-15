@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:warranty_manager/core/bloc/warranty/warranty_bloc.dart';
@@ -5,6 +6,45 @@ import 'package:warranty_manager/core/config/app_config.dart';
 import 'package:warranty_manager/core/data/mock_data.dart';
 import 'package:warranty_manager/core/l10n/app_localizations.dart';
 import 'package:warranty_manager/core/models/warranty_item.dart';
+import 'package:warranty_manager/core/repositories/warranty_repository.dart';
+
+class _FakeStreamWarrantyRepository implements WarrantyRepository {
+  final Stream<List<WarrantyItem>> _stream;
+
+  _FakeStreamWarrantyRepository(this._stream);
+
+  @override
+  Stream<List<WarrantyItem>> watchWarranties() => _stream;
+
+  @override
+  Future<List<WarrantyItem>> getWarranties() async => const [];
+
+  @override
+  Future<WarrantyItem> addWarranty(WarrantyItem item) async => item;
+
+  @override
+  Future<WarrantyItem> updateWarranty(WarrantyItem item) async => item;
+
+  @override
+  Future<void> deleteWarranty(String id) async {}
+
+  @override
+  Future<List<WarrantyDocument>> getDocuments(String warrantyId) async =>
+      const [];
+
+  @override
+  Future<WarrantyDocument> addDocument(
+    String warrantyId,
+    WarrantyDocument document,
+  ) async =>
+      document;
+
+  @override
+  Future<void> deleteDocument(String warrantyId, String documentId) async {}
+
+  @override
+  Future<List<WarrantyItem>> seedDemoWarranties() async => const [];
+}
 
 void main() {
   test('WarrantyBloc filtering and sorting works on hardcoded data', () {
@@ -100,5 +140,37 @@ void main() {
     expect(prod.enableLogging, false);
     expect(prod.showEnvBanner, false);
     expect(prod.sentryTracesSampleRate, 0.2);
+  });
+
+  test('WarrantyBloc updates state in real time from watchWarranties stream',
+      () async {
+    final controller = StreamController<List<WarrantyItem>>.broadcast();
+    final repo = _FakeStreamWarrantyRepository(controller.stream);
+    final bloc = WarrantyBloc(repository: repo);
+
+    bloc.add(const LoadWarrantiesEvent());
+    await Future<void>.delayed(Duration.zero);
+
+    final firstItem = MockData.items.first;
+    controller.add([firstItem]);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(bloc.state.isLoading, false);
+    expect(bloc.state.allItems.length, 1);
+    expect(bloc.state.allItems.first.title, firstItem.title);
+
+    final renamed = firstItem.copyWith(title: 'Updated In Firestore Live');
+    controller.add([renamed]);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(bloc.state.allItems.first.title, 'Updated In Firestore Live');
+    expect(bloc.state.filteredItems.first.title, 'Updated In Firestore Live');
+
+    bloc.add(const StopWatchingWarrantiesEvent());
+    await Future<void>.delayed(Duration.zero);
+    expect(bloc.state.allItems, isEmpty);
+
+    await bloc.close();
+    await controller.close();
   });
 }

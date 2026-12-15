@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/bloc/auth/auth_bloc.dart';
 import '../core/bloc/media/media_upload_bloc.dart';
 import '../core/bloc/profile/profile_bloc.dart';
+import '../core/bloc/warranty/warranty_bloc.dart';
 import '../core/l10n/app_localizations.dart';
 import '../core/repositories/auth_repository.dart';
 import '../core/theme/app_theme.dart';
@@ -263,6 +264,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _handleSignOut() {
+    context.read<WarrantyBloc>().add(const StopWatchingWarrantiesEvent());
     context.read<AuthBloc>().add(const AuthLogoutSubmitted());
     Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
   }
@@ -282,6 +284,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             TextButton(
               onPressed: () {
                 Navigator.pop(ctx);
+                context
+                    .read<WarrantyBloc>()
+                    .add(const StopWatchingWarrantiesEvent());
                 context
                     .read<AuthBloc>()
                     .add(const AuthDeleteAccountSubmitted());
